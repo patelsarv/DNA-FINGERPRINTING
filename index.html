@@ -1,143 +1,1167 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Crime Lab: DNA Fingerprinting Simulator</title>
-<meta name="claude:search" content="An interactive virtual lab game for university students. Players solve a crime by running gel electrophoresis: pipette DNA samples into aim-able wells, run the gel, stain, measure fragments and match suspects. Similar to a biology lab simulator or forensic science game.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>
-:root{--bg:#eef2f6;--card:#fff;--tx:#17212b;--mu:#5d6b7a;--ac:#0b7a75;--bd:#d3dae2;--bad:#c0392b;--ok:#1e8e4e;--hl:#e3f4f2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171e;--card:#19232d;--tx:#e6edf3;--mu:#97a6b5;--ac:#3cc4bb;--bd:#2c3a47;--bad:#ff7b6b;--ok:#4cd488;--hl:#163533;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#10171e;--card:#19232d;--tx:#e6edf3;--mu:#97a6b5;--ac:#3cc4bb;--bd:#2c3a47;--bad:#ff7b6b;--ok:#4cd488;--hl:#163533;color-scheme:dark}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:820px;margin:0 auto;padding:14px}
-header{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.mu{color:var(--mu);font-size:14px}.sc{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:4px 14px;font-size:14px}
-.bar{height:6px;background:var(--bd);border-radius:4px;margin:10px 0}.bar i{display:block;height:100%;width:0;background:var(--ac);border-radius:4px;transition:width .4s}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px 18px}
-h2{margin:0 0 6px;font-size:22px}p{margin:6px 0}
-canvas,svg{max-width:100%;height:auto;display:block;margin:10px auto;border-radius:10px;touch-action:none}
-canvas{width:100%;border:1px solid var(--bd)}
-button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px 14px;border-radius:9px;cursor:pointer}
-button:hover:not(:disabled){border-color:var(--ac)}button:disabled{opacity:.45;cursor:not-allowed}
-button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}button.on{background:var(--hl);border-color:var(--ac)}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
-#fb{min-height:24px;margin:8px 0;font-weight:600}#fb.bad{color:var(--bad)}#fb.ok{color:var(--ok)}
-.hint,.panel{background:var(--hl);border-radius:10px;padding:10px 12px;margin:8px 0}
-details{margin-top:8px;color:var(--mu);font-size:14px}summary{cursor:pointer}
-.nav{text-align:right;margin-top:10px}
-.task{padding:6px 10px;border-radius:8px;color:var(--mu)}.task.done{color:var(--ok)}.task.cur{background:var(--hl);color:var(--tx)}
-table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--bd);padding:5px 8px;text-align:center}
-.bub{display:inline-block;width:9px;height:9px;border-radius:50%;background:#7fc4ee;margin:0 3px;animation:rise 1.2s infinite}
-@keyframes rise{from{transform:translateY(8px);opacity:1}to{transform:translateY(-14px);opacity:0}}
-input[type=number]{width:70px;font:inherit;padding:4px}
-</style></head><body><div class="wrap">
-<header><div><b>🧬 Crime Lab: DNA Fingerprinting</b><div class="mu" id="sub"></div></div><div class="sc">Lab precision <b id="sc">100</b></div></header>
-<div class="bar"><i id="pb"></i></div>
-<main class="card"><h2 id="tt"></h2><p id="in"></p><div id="st"></div><div id="fb"></div>
-<details id="wh"><summary>🔬 The science behind this step</summary><p id="wt"></p></details>
-<div class="nav"><button id="nx" class="pri">Next step →</button></div></main></div>
-<script>
-const $=s=>document.querySelector(s),E=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
-const L=[["Crime Scene",[12,18,22,31,36,40]],["Victim",[12,22,40]],["Suspect #1",[15,22,46]],["Suspect #2",[18,31,36]]];
-const GX=80,GY=50,GW=420,GH=430,Y0=72,MM=6,LX=[140,240,340,440];
-const fresh=()=>({i:0,score:100,log:[],ppe:{},deg:0,lv:-4,w:[0,0,0,0],nx:0,tip:null,v:100,scale:1,p:0,t:0,meas:[[],[],[],[]],stain:0,dest:0,raf:0,off:0,q:0});
-let S=fresh();
-function fb(m,c){const f=$('#fb');f.className=c||'';f.textContent=m}
-function mis(p,m){S.score=Math.max(0,S.score-p);S.log.push(m);fb('✖ '+m+(p?' (−'+p+')':''),'bad');$('#sc').textContent=S.score}
-function ok(v){$('#nx').disabled=!v}
-function drawGel(cv,o){const c=cv.getContext('2d');c.fillStyle='#f0f5f9';c.fillRect(0,0,cv.width,cv.height);
- c.fillStyle='#d9c9a3';c.fillRect(GX,GY,GW,GH);
- if(o.st){c.fillStyle='rgba(50,100,220,'+o.st+')';c.fillRect(GX,GY,GW,GH)}
- c.font='bold 12px system-ui,sans-serif';c.textAlign='center';
- LX.forEach((x,i)=>{c.fillStyle='#6b5d3c';c.fillRect(x-25,54,50,Y0-54);c.fillStyle='#12303f';c.fillText('#'+(i+1)+' '+L[i][0],x,40);
-  if(o.ba)L[i][1].forEach(d=>{c.fillStyle='rgba(20,40,150,'+o.ba+')';c.fillRect(x-25,Y0+d*o.f*MM-2,50,4)});
-  if(o.dye!=null){c.fillStyle='#3a2fb8';c.fillRect(x-25,Y0+o.dye*MM-3,50,6)}});
- if(o.end){c.setLineDash([6,4]);c.strokeStyle='#c0392b';c.beginPath();c.moveTo(GX,Y0+62*MM);c.lineTo(GX+GW,Y0+62*MM);c.stroke();c.setLineDash([]);c.fillStyle='#c0392b';c.textAlign='left';c.fillText('stop when dye reaches here',GX+6,Y0+62*MM-6)}
- if(o.ruler){c.strokeStyle='#12303f';c.fillStyle='#12303f';c.textAlign='right';for(let mm=0;mm<=68;mm++){const y=Y0+mm*MM,l=mm%5?5:10;c.beginPath();c.moveTo(GX-2,y);c.lineTo(GX-2-l,y);c.stroke();if(mm%10==0)c.fillText(mm,GX-16,y+4)}c.fillText('mm',GX-16,Y0-8)}
- if(o.h){c.strokeStyle='#c0392b';c.beginPath();c.moveTo(GX-30,o.h.y);c.lineTo(GX+GW,o.h.y);c.stroke();c.fillStyle='#c0392b';c.textAlign='left';c.fillText(o.h.mm.toFixed(0)+' mm',GX+GW-50,o.h.y-4)}}
-const names=L.map(l=>l[0]);
-const T=[
-{t:'Case briefing & safety',ins:'A burglary victim was attacked. Police recovered DNA at the scene and brought in two suspects. Your job: run a DNA fingerprint to find out whose DNA is at the crime scene. First, gear up.',why:'Gel electrophoresis involves electricity, hot buffer and stains. Goggles, gloves and an apron are non-negotiable in every wet lab.',run(g){
- g.innerHTML='<div class="hint">Samples: <b>Crime Scene</b>, <b>Victim</b>, <b>Suspect #1</b>, <b>Suspect #2</b>. Click each item to put it on.</div><div class="row" id="ppe"></div>';
- const it=[['🥽','Safety goggles'],['🧤','Gloves'],['🥼','Lab apron']];
- it.forEach(([e,n])=>{const b=E('button','',e+' '+n);b.onclick=()=>{b.classList.toggle('on');S.ppe[n]=b.classList.contains('on');ok(it.every(x=>S.ppe[x[1]]));if(!$('#nx').disabled)fb('✔ Suited up. Ready for the bench.','ok')};$('#ppe').append(b)})}},
-{t:'Place the gel in the chamber',ins:'Rotate the 0.8% agarose gel so the <b>wells face the negative (black) electrode</b>, then place it in the chamber.',why:'DNA carries a negative charge, so it migrates toward the positive (red) electrode. Wells must start at the negative end so the DNA has the whole gel to travel through.',run(g){
- g.innerHTML=`<svg viewBox="0 0 400 236" width="520"><rect x="10" y="16" width="380" height="204" rx="12" fill="#9fb8c8" opacity=".5" stroke="#778"/><rect x="10" y="16" width="24" height="204" fill="#222"/><rect x="366" y="16" width="24" height="204" fill="#c0392b"/><text x="22" y="124" fill="#fff" font-size="16" text-anchor="middle">−</text><text x="378" y="124" fill="#fff" font-size="16" text-anchor="middle">+</text>
- <g id="gg" style="transform:translate(200px,118px) rotate(0deg);transition:transform .4s"><rect x="-65" y="-65" width="130" height="130" rx="4" fill="#d9c9a3" stroke="#8a7a55"/>${[-45,-15,15,45].map(x=>`<rect x="${x-9}" y="-65" width="18" height="16" fill="#6b5d3c"/>`).join('')}<text y="10" font-size="12" text-anchor="middle" fill="#5a4c2c">gel</text></g>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Crime Lab: DNA Fingerprinting Simulator</title>
+    <meta
+      name="claude:search"
+      content="An interactive virtual lab game for university students. Players solve a crime by running gel electrophoresis: pipette DNA samples into aim-able wells, run the gel, stain, measure fragments and match suspects. Similar to a biology lab simulator or forensic science game."
+    />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <style>
+      :root {
+        --bg: #eef2f6;
+        --card: #fff;
+        --tx: #17212b;
+        --mu: #5d6b7a;
+        --ac: #0b7a75;
+        --bd: #d3dae2;
+        --bad: #c0392b;
+        --ok: #1e8e4e;
+        --hl: #e3f4f2;
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #10171e;
+          --card: #19232d;
+          --tx: #e6edf3;
+          --mu: #97a6b5;
+          --ac: #3cc4bb;
+          --bd: #2c3a47;
+          --bad: #ff7b6b;
+          --ok: #4cd488;
+          --hl: #163533;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #10171e;
+        --card: #19232d;
+        --tx: #e6edf3;
+        --mu: #97a6b5;
+        --ac: #3cc4bb;
+        --bd: #2c3a47;
+        --bad: #ff7b6b;
+        --ok: #4cd488;
+        --hl: #163533;
+        color-scheme: dark;
+      }
+      html {
+        scroll-padding-top: env(safe-area-inset-top, 0px);
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--tx);
+        font:
+          16px/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+      }
+      .wrap {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 14px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+      .mu {
+        color: var(--mu);
+        font-size: 14px;
+      }
+      .sc {
+        background: var(--card);
+        border: 1px solid var(--bd);
+        border-radius: 20px;
+        padding: 4px 14px;
+        font-size: 14px;
+      }
+      .bar {
+        height: 6px;
+        background: var(--bd);
+        border-radius: 4px;
+        margin: 10px 0;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--ac);
+        border-radius: 4px;
+        transition: width 0.4s;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--bd);
+        border-radius: 14px;
+        padding: 16px 18px;
+      }
+      h2 {
+        margin: 0 0 6px;
+        font-size: 22px;
+      }
+      p {
+        margin: 6px 0;
+      }
+      canvas,
+      svg {
+        max-width: 100%;
+        height: auto;
+        display: block;
+        margin: 10px auto;
+        border-radius: 10px;
+        touch-action: none;
+      }
+      canvas {
+        width: 100%;
+        border: 1px solid var(--bd);
+      }
+      button {
+        font: inherit;
+        border: 1px solid var(--bd);
+        background: var(--card);
+        color: var(--tx);
+        padding: 8px 14px;
+        border-radius: 9px;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--ac);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      button.pri {
+        background: var(--ac);
+        color: #fff;
+        border-color: var(--ac);
+      }
+      button.on {
+        background: var(--hl);
+        border-color: var(--ac);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin: 8px 0;
+      }
+      #fb {
+        min-height: 24px;
+        margin: 8px 0;
+        font-weight: 600;
+      }
+      #fb.bad {
+        color: var(--bad);
+      }
+      #fb.ok {
+        color: var(--ok);
+      }
+      .hint,
+      .panel {
+        background: var(--hl);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin: 8px 0;
+      }
+      details {
+        margin-top: 8px;
+        color: var(--mu);
+        font-size: 14px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      .nav {
+        text-align: right;
+        margin-top: 10px;
+      }
+      .task {
+        padding: 6px 10px;
+        border-radius: 8px;
+        color: var(--mu);
+      }
+      .task.done {
+        color: var(--ok);
+      }
+      .task.cur {
+        background: var(--hl);
+        color: var(--tx);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      td,
+      th {
+        border: 1px solid var(--bd);
+        padding: 5px 8px;
+        text-align: center;
+      }
+      .bub {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #7fc4ee;
+        margin: 0 3px;
+        animation: rise 1.2s infinite;
+      }
+      @keyframes rise {
+        from {
+          transform: translateY(8px);
+          opacity: 1;
+        }
+        to {
+          transform: translateY(-14px);
+          opacity: 0;
+        }
+      }
+      input[type="number"] {
+        width: 70px;
+        font: inherit;
+        padding: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <b>🧬 Crime Lab: DNA Fingerprinting</b>
+          <div class="mu" id="sub"></div>
+        </div>
+        <div class="sc">Lab precision <b id="sc">100</b></div>
+      </header>
+      <div class="bar"><i id="pb"></i></div>
+      <main class="card">
+        <h2 id="tt"></h2>
+        <p id="in"></p>
+        <div id="st"></div>
+        <div id="fb"></div>
+        <details id="wh">
+          <summary>🔬 The science behind this step</summary>
+          <p id="wt"></p>
+        </details>
+        <div class="nav"><button id="nx" class="pri">Next step →</button></div>
+      </main>
+    </div>
+    <script>
+      const $ = (s) => document.querySelector(s),
+        E = (t, c, h) => {
+          const e = document.createElement(t);
+          if (c) e.className = c;
+          if (h != null) e.innerHTML = h;
+          return e;
+        };
+      const L = [
+        ["Crime Scene", [12, 18, 22, 31, 36, 40]],
+        ["Victim", [12, 22, 40]],
+        ["Suspect #1", [15, 22, 46]],
+        ["Suspect #2", [18, 31, 36]],
+      ];
+      const GX = 80,
+        GY = 50,
+        GW = 420,
+        GH = 430,
+        Y0 = 72,
+        MM = 6,
+        LX = [140, 240, 340, 440];
+      const fresh = () => ({
+        i: 0,
+        score: 100,
+        log: [],
+        ppe: {},
+        deg: 0,
+        lv: -4,
+        w: [0, 0, 0, 0],
+        nx: 0,
+        tip: null,
+        v: 100,
+        scale: 1,
+        p: 0,
+        t: 0,
+        meas: [[], [], [], []],
+        stain: 0,
+        dest: 0,
+        raf: 0,
+        off: 0,
+        q: 0,
+      });
+      let S = fresh();
+      function fb(m, c) {
+        const f = $("#fb");
+        f.className = c || "";
+        f.textContent = m;
+      }
+      function mis(p, m) {
+        S.score = Math.max(0, S.score - p);
+        S.log.push(m);
+        fb("✖ " + m + (p ? " (−" + p + ")" : ""), "bad");
+        $("#sc").textContent = S.score;
+      }
+      function ok(v) {
+        $("#nx").disabled = !v;
+      }
+      function drawGel(cv, o) {
+        const c = cv.getContext("2d");
+        c.fillStyle = "#f0f5f9";
+        c.fillRect(0, 0, cv.width, cv.height);
+        c.fillStyle = "#d9c9a3";
+        c.fillRect(GX, GY, GW, GH);
+        if (o.st) {
+          c.fillStyle = "rgba(50,100,220," + o.st + ")";
+          c.fillRect(GX, GY, GW, GH);
+        }
+        c.font = "bold 12px system-ui,sans-serif";
+        c.textAlign = "center";
+        LX.forEach((x, i) => {
+          c.fillStyle = "#6b5d3c";
+          c.fillRect(x - 25, 54, 50, Y0 - 54);
+          c.fillStyle = "#12303f";
+          c.fillText("#" + (i + 1) + " " + L[i][0], x, 40);
+          if (o.ba)
+            L[i][1].forEach((d) => {
+              c.fillStyle = "rgba(20,40,150," + o.ba + ")";
+              c.fillRect(x - 25, Y0 + d * o.f * MM - 2, 50, 4);
+            });
+          if (o.dye != null) {
+            c.fillStyle = "#3a2fb8";
+            c.fillRect(x - 25, Y0 + o.dye * MM - 3, 50, 6);
+          }
+        });
+        if (o.end) {
+          c.setLineDash([6, 4]);
+          c.strokeStyle = "#c0392b";
+          c.beginPath();
+          c.moveTo(GX, Y0 + 62 * MM);
+          c.lineTo(GX + GW, Y0 + 62 * MM);
+          c.stroke();
+          c.setLineDash([]);
+          c.fillStyle = "#c0392b";
+          c.textAlign = "left";
+          c.fillText("stop when dye reaches here", GX + 6, Y0 + 62 * MM - 6);
+        }
+        if (o.ruler) {
+          c.strokeStyle = "#12303f";
+          c.fillStyle = "#12303f";
+          c.textAlign = "right";
+          for (let mm = 0; mm <= 68; mm++) {
+            const y = Y0 + mm * MM,
+              l = mm % 5 ? 5 : 10;
+            c.beginPath();
+            c.moveTo(GX - 2, y);
+            c.lineTo(GX - 2 - l, y);
+            c.stroke();
+            if (mm % 10 == 0) c.fillText(mm, GX - 16, y + 4);
+          }
+          c.fillText("mm", GX - 16, Y0 - 8);
+        }
+        if (o.h) {
+          c.strokeStyle = "#c0392b";
+          c.beginPath();
+          c.moveTo(GX - 30, o.h.y);
+          c.lineTo(GX + GW, o.h.y);
+          c.stroke();
+          c.fillStyle = "#c0392b";
+          c.textAlign = "left";
+          c.fillText(o.h.mm.toFixed(0) + " mm", GX + GW - 50, o.h.y - 4);
+        }
+      }
+      const names = L.map((l) => l[0]);
+      const T = [
+        {
+          t: "Case briefing & safety",
+          ins: "A burglary victim was attacked. Police recovered DNA at the scene and brought in two suspects. Your job: run a DNA fingerprint to find out whose DNA is at the crime scene. First, gear up.",
+          why: "Gel electrophoresis involves electricity, hot buffer and stains. Goggles, gloves and an apron are non-negotiable in every wet lab.",
+          run(g) {
+            g.innerHTML =
+              '<div class="hint">Samples: <b>Crime Scene</b>, <b>Victim</b>, <b>Suspect #1</b>, <b>Suspect #2</b>. Click each item to put it on.</div><div class="row" id="ppe"></div>';
+            const it = [
+              ["🥽", "Safety goggles"],
+              ["🧤", "Gloves"],
+              ["🥼", "Lab apron"],
+            ];
+            it.forEach(([e, n]) => {
+              const b = E("button", "", e + " " + n);
+              b.onclick = () => {
+                b.classList.toggle("on");
+                S.ppe[n] = b.classList.contains("on");
+                ok(it.every((x) => S.ppe[x[1]]));
+                if (!$("#nx").disabled)
+                  fb("✔ Suited up. Ready for the bench.", "ok");
+              };
+              $("#ppe").append(b);
+            });
+          },
+        },
+        {
+          t: "Place the gel in the chamber",
+          ins: "Rotate the 0.8% agarose gel so the <b>wells face the negative (black) electrode</b>, then place it in the chamber.",
+          why: "DNA carries a negative charge, so it migrates toward the positive (red) electrode. Wells must start at the negative end so the DNA has the whole gel to travel through.",
+          run(g) {
+            g.innerHTML = `<svg viewBox="0 0 400 236" width="520"><rect x="10" y="16" width="380" height="204" rx="12" fill="#9fb8c8" opacity=".5" stroke="#778"/><rect x="10" y="16" width="24" height="204" fill="#222"/><rect x="366" y="16" width="24" height="204" fill="#c0392b"/><text x="22" y="124" fill="#fff" font-size="16" text-anchor="middle">−</text><text x="378" y="124" fill="#fff" font-size="16" text-anchor="middle">+</text>
+ <g id="gg" style="transform:translate(200px,118px) rotate(0deg);transition:transform .4s"><rect x="-65" y="-65" width="130" height="130" rx="4" fill="#d9c9a3" stroke="#8a7a55"/>${[-45, -15, 15, 45].map((x) => `<rect x="${x - 9}" y="-65" width="18" height="16" fill="#6b5d3c"/>`).join("")}<text y="10" font-size="12" text-anchor="middle" fill="#5a4c2c">gel</text></g>
  <text x="40" y="232" font-size="12" fill="#888">black (−) cathode</text><text x="290" y="232" font-size="12" fill="#888">red (+) anode</text></svg>
  <div class="row"><button id="rt">⟳ Rotate gel 90°</button><button id="pl" class="pri">Place gel in chamber</button></div>`;
- $('#rt').onclick=()=>{S.deg+=90;$('#gg').style.transform=`translate(200px,118px) rotate(${S.deg}deg)`};
- $('#pl').onclick=()=>{if(S.deg%360===270){fb('✔ Wells sit at the negative end. DNA will run through the full gel.','ok');ok(true)}else mis(8,'Wells are not at the black (−) end. The DNA would run out of the back of the gel!')}}},
-{t:'Add the TBE buffer',ins:'Hold the pour button to add 1X TBE buffer. Stop when the gel is submerged with <b>2–3 mm</b> of buffer above it (green zone).',why:'Buffer carries the current and keeps pH stable. Too little and the gel dries and overheats; too much and current bypasses the gel through the excess liquid, so bands run slower and smear.',run(g){
- g.innerHTML='<svg id="sv" viewBox="0 0 400 190" width="520"></svg><div class="row"><button id="po" class="pri">🫗 Hold to pour</button><button id="rm">Remove a little (0.5 mm)</button><button id="ck">Check level</button></div>';
- let iv;const dr=()=>{const y=Math.max(30,130-S.lv*8);$('#sv').innerHTML=`<rect x="10" y="20" width="380" height="165" rx="10" fill="none" stroke="#778" stroke-width="3"/><rect x="12" y="${y}" width="376" height="${184-y}" fill="#8ec9ee" opacity=".8"/><rect x="60" y="130" width="280" height="40" fill="#d9c9a3" stroke="#8a7a55"/><rect x="20" y="106" width="360" height="8" fill="rgba(30,160,80,.3)" stroke="#1e8e4e" stroke-dasharray="4"/><text x="24" y="102" font-size="12" fill="#1e8e4e">target: 2–3 mm above gel</text><text x="200" y="154" font-size="12" text-anchor="middle" fill="#5a4c2c">agarose gel</text><text x="380" y="48" font-size="13" text-anchor="end" fill="#123">buffer ${S.lv>=0?'+':'−'}${Math.abs(S.lv).toFixed(1)} mm vs gel top</text>`};
- dr();const stp=()=>clearInterval(iv);const po=$('#po');po.onpointerdown=()=>{stp();iv=setInterval(()=>{S.lv=Math.min(10,S.lv+.15);dr()},100)};po.onpointerup=po.onpointerleave=stp;
- $('#rm').onclick=()=>{S.lv-=.5;dr()};
- $('#ck').onclick=()=>{if(S.lv<0)mis(3,'Gel is not submerged. Keep pouring.');else if(S.lv<2)mis(0,'Gel is covered but you need 2–3 mm above it. Keep pouring.');else if(S.lv>3)mis(3,'Too much buffer: current will bypass the gel. Remove some.');else{fb('✔ Perfect buffer level.','ok');ok(true)}}}},
-{t:'Load the wells (the precision round)',ins:'Click a tube to draw up <b>10 µl</b> on a fresh tip. Move your pointer to <b>aim at the well</b>, lower the tip <b>just below the top of the well</b> (below the buffer surface, but not poking through the bottom), then <b>press and hold</b> to dispense.',why:'The loading dye is denser than the buffer, so the sample sinks into the well. Poking through the bottom leaks sample under the gel; dispensing above the well lets it float away. A new tip each time prevents cross-contamination between samples, which would ruin a forensic result.',run(g){
- g.innerHTML='<div class="hint" id="ord"></div><canvas id="cv" width="640" height="360"></canvas><div class="row" id="tb"></div><div class="mu" id="rd"></div>';
- const cv=$('#cv'),c=cv.getContext('2d'),SF=110,GT=190,WB=275,GB=315,CX=[120,250,380,510];let m={x:320,y:60},down=0,err=0,fill=[0,0,0,0];
- const upd=()=>{$('#ord').innerHTML=S.nx<4?`Next: <b>Well #${S.nx+1} – ${names[S.nx]}</b> &nbsp;·&nbsp; tips used: ${S.tips||0}`:'All four wells loaded ✔';if(S.nx>3){fb('✔ All samples loaded with clean tips and no spills. Great pipetting!','ok');ok(true)}};
- names.forEach((n,i)=>{const b=E('button','','🧪 '+(i+1)+'. '+n);b.onclick=()=>{if(S.nx>3||(S.tip&&S.tip.v>0))return;if(i!==S.nx)return mis(3,'Wrong order: load Well #'+(S.nx+1)+' ('+names[S.nx]+') next.');S.tip={v:10,i};S.tips=(S.tips||0)+1;fb('New tip, 10 µl of '+n+' drawn up. Aim at well #'+(i+1)+', lower the tip, hold to dispense.')};$('#tb').append(b)});
- const P=e=>{const r=cv.getBoundingClientRect();m.x=(e.clientX-r.left)*640/r.width;m.y=(e.clientY-r.top)*360/r.height};
- cv.onpointermove=P;cv.onpointerdown=e=>{P(e);down=1;cv.setPointerCapture(e.pointerId);if(!S.tip||S.tip.v<=0)fb('Pick up a sample first: click a tube below.')};cv.onpointerup=cv.onpointercancel=()=>{down=0;err=0};
- const zone=()=>m.y<SF?'air':m.y<GT+6?'above':m.y>WB+2?'through':m.y>WB-12?'deep':'good';
- const fail=(msg)=>{const i=S.tip.i;fill[i]=0;S.tip=null;err=1;mis(8,msg+' Sample lost: draw a fresh sample on a new tip.')};
- function draw(){c.fillStyle='#f0f5f9';c.fillRect(0,0,640,360);c.fillStyle='#bfe0f2';c.fillRect(0,SF,640,GT-SF);c.fillStyle='#d9c9a3';c.fillRect(0,GT,640,GB-GT);
-  c.font='13px system-ui,sans-serif';c.textAlign='center';
-  CX.forEach((x,i)=>{c.fillStyle='#bfe0f2';c.fillRect(x-32,GT,64,WB-GT);if(fill[i]>0){const h=(WB-GT-6)*.8*Math.min(1,fill[i]/10);c.fillStyle='#2e3fd0';c.fillRect(x-30,WB-3-h,60,h)}c.fillStyle='#12303f';c.fillText('Well #'+(i+1)+(S.w[i]?' ✔':''),x,GT-8)});
-  c.fillStyle='#4a90b8';c.fillRect(0,SF,640,2);c.textAlign='left';c.fillStyle='#12303f';c.fillText('buffer surface',6,SF-6);c.fillText('agarose gel',6,GB-6);
-  c.fillStyle='#eaeaf2';c.strokeStyle='#555';c.beginPath();c.moveTo(m.x-8,m.y-110);c.lineTo(m.x+8,m.y-110);c.lineTo(m.x+1.5,m.y);c.lineTo(m.x-1.5,m.y);c.closePath();c.fill();c.stroke();
-  if(S.tip&&S.tip.v>0){c.fillStyle='#2e3fd0';const h=S.tip.v*5;c.fillRect(m.x-1.5,m.y-h,3,h)}
-  const z=zone(),w=CX.findIndex(x=>Math.abs(m.x-x)<28);
-  $('#rd').textContent='Tip: '+({air:'in the air above the buffer',above:'in the buffer, above the well (too high)',good:'inside the well, just below the top ✔',deep:'deep in the well, ease up!',through:'poking through the bottom!'}[z])+(w>=0?' · over well #'+(w+1):' · not over a well')}
- (function tick(){if(S.i!==3)return;
-  if(down&&S.tip&&S.tip.v>0&&!err){const w=CX.findIndex(x=>Math.abs(m.x-x)<28),z=zone();
-   if(w<0)fail('You dispensed outside a well; the sample floated away.');else if(z==='through')fail('You poked through the bottom of the well; the sample leaked under the gel.');else if(z==='air'||z==='above')fail('You dispensed above the well; the sample dispersed into the buffer.');
-   else if(w!==S.tip.i)fail('Wrong well! '+names[S.tip.i]+' goes in well #'+(S.tip.i+1)+'.');
-   else{S.tip.v-=.13;fill[w]=10-Math.max(0,S.tip.v);if(S.tip.v<=0){S.tip=null;S.w[w]=1;S.nx++;fill[w]=10;fb('✔ '+names[w]+' loaded in well #'+(w+1)+'. Tip ejected.','ok');upd()}}}
-  draw();S.raf=requestAnimationFrame(tick)})();upd()}},
-{t:'Connect power & switch on',ins:'Work through the safety sequence in order.',why:'Water + mains electricity is dangerous, so you always check for spills, keep the supply unplugged while wiring, and get an instructor check. Bubbles at the electrodes (electrolysis of water) prove that current is flowing.',run(g){
- g.innerHTML='<div id="tl"></div>';const N=['Check for spills and wipe them up','Gently place the lid on the chamber','Confirm the power supply is UNPLUGGED and the cord ends are dry','Connect the cords: red → red, black → black','Instructor inspects your setup','Set voltage, plug in, switch on'];let k=0,sel=null,cn={};
- const R=()=>{const tl=$('#tl');tl.innerHTML='';N.forEach((n,j)=>{const d=E('div','task'+(j<k?' done':j==k?' cur':''),(j<k?'✔ ':(j+1)+'. ')+n);tl.append(d);if(j!==k)return;const r=E('div','row');d.append(r);
-  if(j==3){['Red','Black'].forEach(x=>{const b=E('button',sel===x?'on':'',x==='Red'?'🔴 Red plug':'⚫ Black plug');b.onclick=()=>{sel=x;R()};r.append(b)});r.append(' → ');['Red','Black'].forEach(x=>{const b=E('button','',(cn[x]?'✔ ':'')+x+' terminal');b.disabled=!!cn[x];b.onclick=()=>{if(!sel)return fb('Pick a plug first.');if(sel!==x)return mis(10,'Plug colour must match the terminal colour (reversed polarity runs DNA backwards).');cn[x]=1;sel=null;fb('✔ '+x+' connected.','ok');if(cn.Red&&cn.Black)k++;R()};r.append(b)})}
-  else if(j==5){r.innerHTML='<label>Voltage <input id="vv" type="range" min="50" max="150" step="10" value="100"> <b id="vl">100</b> V</label>';const b=E('button','pri','⚡ Plug in & switch on');r.append(b);$('#vv').oninput=e=>$('#vl').textContent=e.target.value;b.onclick=()=>{S.v=+$('#vv').value;if(S.v>120)mis(5,'High voltage heats the buffer and can warp the gel.');k++;R();tl.append(E('div','panel','Current flowing: <span>'+'<i class="bub"></i>'.repeat(7)+'</span> bubbles on both electrodes ✔'));fb('✔ Power is on at '+S.v+' V. Your instructor recommends ~100 V.','ok');ok(true)}}
-  else{const b=E('button','pri',j==4?'Call instructor':'Done');b.onclick=()=>{if(j==4)fb('Instructor: “Looks good, go ahead.”','ok');k++;R()};r.append(b)}})};R()}},
-{t:'Run the gel',ins:'Fast-forward lab time and <b>turn the power off when the dye front reaches the dashed line</b>. The DNA is invisible, so the loading dye is your clock.',why:'Smaller fragments weave through the agarose pores faster, so they travel farther. Stopping too early gives poor separation; stopping too late runs the smallest fragments off the gel. Turn on the teaching view to watch the invisible DNA separate.',run(g){
- g.innerHTML='<canvas id="cv" width="560" height="500"></canvas><div class="row"><label>Speed <select id="sp"><option value="3">Normal</option><option value="8">Fast</option><option value="20">Very fast</option></select></label><label><input type="checkbox" id="gh"> 👁 Teaching view: show invisible DNA</label><button id="so" class="pri">⏻ Turn power off</button></div><div class="mu" id="ck"></div>';
- const cv=$('#cv'),rate=1.4*S.v/100;let last=performance.now();S.t=0;S.p=0;S.off=0;
- const dg=()=>{drawGel(cv,{dye:S.p,end:1,f:S.p/58,ba:$('#gh').checked?.4:0});$('#ck').textContent='Run time '+Math.floor(S.t)+' min · '+S.v+' V · dye at '+S.p.toFixed(0)+' mm'+(S.t>=2?' · ✔ dye has left the wells':'')};
- function stop(a){if(S.off)return;if(!a&&S.p<56)return fb('Not yet: the dye needs to reach the dashed line or the fragments will not separate well.','bad');S.off=1;
-  if(a){mis(10,'You let the dye run off the gel; small fragments can be lost. Instructor provides a replacement run.');S.p=62}
-  S.scale=S.p/58;dg();if(!a)fb('✔ Power off at the right moment. Unplug the supply, wait 1 min, then remove the gel (careful: buffer may be hot).','ok');ok(true)}
- $('#so').onclick=()=>stop(0);$('#gh').onchange=dg;
- (function fr(n){if(S.i!==5)return;const dt=Math.min(.1,(n-last)/1000);last=n;if(!S.off){S.t+=dt*$('#sp').value;S.p=S.t*rate;if(S.p>=68){S.p=68;stop(1)}}dg();if(!S.off)S.raf=requestAnimationFrame(fr)})(last)}},
-{t:'Stain & destain',ins:'Make working-strength stain, stain the gel, then destain until the bands stand out.',why:'The stain binds to DNA but also soaks the whole gel. Destaining washes the unbound stain out of the agarose while the stain stays attached to the DNA, revealing dark blue bands on a light background.',run(g){
- g.innerHTML='<canvas id="cv" width="560" height="500"></canvas><div class="panel" id="ph"></div>';const cv=$('#cv');let ph=0;
- const dg=()=>{const sd=Math.min(1,S.stain/25);drawGel(cv,{f:S.scale,ba:ph<2?0:.15+.85*sd,st:ph<2?0:sd*.5*(1-S.dest/3)})};
- const show=()=>{const p=$('#ph');dg();
-  if(ph==0){p.innerHTML='<b>Make 1X stain</b> from 20X concentrate: <input id="a" type="number" value="0"> ml concentrate + <input id="b" type="number" value="0"> ml water <button id="g" class="pri">Mix</button>';$('#g').onclick=()=>{const a=+$('#a').value,b=+$('#b').value;if(a==5&&b==95){fb('✔ 5 ml + 95 ml = 100 ml of 1X stain (20X ÷ 20 = 1X).','ok');ph=1;show()}else mis(4,a+' ml + '+b+' ml gives '+(a+b?(20*a/(a+b)).toFixed(2):0)+'X stain, not 1X.')}}
-  else if(ph==1){p.innerHTML='<b>Transfer</b> <button id="g" class="pri">Gently slide the gel off the casting tray into the stain</button>';$('#g').onclick=()=>{ph=2;fb('Gel is in the stain. It is fragile, so no jostling!');show()}}
-  else if(ph==2){p.innerHTML=`<b>Staining:</b> ${S.stain} min (need 25–30) <progress max="25" value="${Math.min(25,S.stain)}"></progress> <button id="g">⏩ +5 min</button> <button id="h" class="pri" ${S.stain<25?'disabled':''}>Pour off stain</button>`;$('#g').onclick=()=>{S.stain+=5;show()};$('#h').onclick=()=>{ph=3;fb('Stain poured off while holding the gel flat. Now add tap water.');show()}}
-  else{p.innerHTML=`<b>Destaining:</b> water changes ${S.dest}/3 <button id="g" ${S.dest>2?'disabled':''}>💧 Change the water</button>`;$('#g').onclick=()=>{S.dest++;if(S.dest>2){fb('✔ Light blue background, dark blue bands. Ready to measure.','ok');ok(true)}show()}}};show()}},
-{t:'Measure the fragments',ins:'Hover to read the ruler (mm from the <b>bottom of the well</b>). <b>Click the centre of each band</b>, starting with the largest fragment (closest to the well) in every lane.',why:'Fragment distance is inversely related to the logarithm of fragment size, so equal distances between two lanes mean equal fragment sizes. Repeated STR numbers differ between individuals, so the pattern of restriction fragments is a personal “fingerprint”.',run(g){
- g.innerHTML='<canvas id="cv" width="560" height="500"></canvas><div class="row"><button id="af">Auto-fill all measurements</button></div><div id="tb"></div>';const cv=$('#cv');let h=null;
- const dg=()=>drawGel(cv,{f:S.scale,ba:1,st:.1,ruler:1,h});
- const tb=()=>{$('#tb').innerHTML='<table><tr><th>Lane</th><th>Fragment distances (mm)</th></tr>'+L.map((l,i)=>`<tr><td>#${i+1} ${l[0]}</td><td>${S.meas[i].join(', ')||'–'} <span class="mu">(${S.meas[i].length}/${l[1].length})</span></td></tr>`).join('')+'</table>';if(L.every((l,i)=>S.meas[i].length==l[1].length)){fb('✔ All fragments measured.','ok');ok(true)}};
- const P=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*560/r.width,y:(e.clientY-r.top)*500/r.height}};
- cv.onpointermove=e=>{const p=P(e);h={y:p.y,mm:(p.y-Y0)/MM};dg()};
- cv.onclick=e=>{const p=P(e),lane=LX.findIndex(x=>Math.abs(p.x-x)<45);if(lane<0)return;const mm=(p.y-Y0)/MM,b=L[lane][1].map(d=>d*S.scale),n=S.meas[lane].length;if(n>=b.length)return fb('Lane #'+(lane+1)+' is complete.');
-  if(Math.abs(mm-b[n])<=1.5){S.meas[lane].push(Math.round(b[n]));fb('Recorded '+Math.round(b[n])+' mm in lane #'+(lane+1)+'.','ok');tb()}else if(b.some((v,j)=>j>n&&Math.abs(mm-v)<=1.5))mis(2,'Measure the largest fragment (closest to the well) first.');else fb('No band there. Click the centre of a dark band.','bad')};
- $('#af').onclick=()=>{S.meas=L.map(l=>l[1].map(d=>Math.round(d*S.scale)));tb()};dg();tb()}},
-{t:'Analyse the evidence',ins:'Compare each crime-scene band with the victim and both suspects (±1 mm counts as a match), then name the person who left the DNA.',why:'Crime-scene DNA is often a mixture. Remove the bands explained by the victim, and every remaining band must be explained by the suspect. One shared band is not enough; every band has to match. This is why forensic labs use many STR regions.',run(g){
- const cs=S.meas[0],has=(i,v)=>S.meas[i].some(x=>Math.abs(x-v)<=1);
- g.innerHTML='<table><tr><th>Crime-scene band</th><th>Victim</th><th>Suspect #1</th><th>Suspect #2</th></tr>'+cs.map(v=>`<tr><td>${v} mm</td>${[1,2,3].map(i=>`<td>${has(i,v)?'✔':'–'}</td>`).join('')}</tr>`).join('')+'</table><p><b>Whose DNA is at the crime scene besides the victim’s?</b></p><div class="row" id="ans"></div>';
- ['Suspect #1','Suspect #2','Inconclusive'].forEach((n,i)=>{const b=E('button','',n);b.onclick=()=>{if(i==1){fb('✔ Every band not explained by the victim (18, 31, 36) matches Suspect #2. Suspect #1 shares only the 22 mm band, which the victim also has, and lacks the others.','ok');ok(true)}else mis(5,i==0?'Suspect #1 matches only the band shared with the victim; their 15 and 46 mm bands are absent from the scene.':'The remaining bands match one suspect completely.')};$('#ans').append(b)})}},
-{t:'Knowledge check & lab report',ins:'Answer three quick questions to finish your report.',why:'',run(g){
- const Q=[['Why do DNA fragments move toward the red (+) electrode?','DNA has a net negative charge',['DNA is magnetic','The buffer is acidic']],['Which fragments travel the farthest?','The smallest ones',['The largest ones','Those with the most adenine']],['What makes STR patterns differ between people?','The number of times each short sequence repeats',['Different bases in each STR','Different restriction enzymes in each person']]];
- g.innerHTML='<div id="qs"></div><div id="rep"></div>';let done=0;
- Q.forEach(([q,a,w])=>{const d=E('div','panel','<b>'+q+'</b>');const r=E('div','row');[a,...w].sort(()=>Math.random()-.5).forEach(o=>{const b=E('button','',o);b.onclick=()=>{if(o===a){b.classList.add('on');b.textContent='✔ '+o;r.querySelectorAll('button').forEach(x=>x.disabled=true);if(++done==3)fin()}else{b.disabled=true;mis(3,'Quiz: “'+q+'” answered incorrectly.')}};r.append(b)});d.append(r);$('#qs').append(d)});
- function fin(){const s=S.score,gr=s>=90?'Lead forensic analyst 🏆':s>=75?'Senior lab technician 🔬':s>=55?'Lab technician 🧪':'Trainee (rerun the lab to improve!)';$('#rep').innerHTML=`<div class="panel"><h3>Lab report</h3><p><b>Suspect #2’s DNA matches the crime scene.</b></p><p>Final precision score: <b>${s}/100</b> → ${gr}</p>${S.log.length?'<p>Mistakes to learn from:</p><ul>'+S.log.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p>Flawless run. No mistakes!</p>'}<button id="rs" class="pri">↻ Run the lab again</button></div>`;$('#rs').onclick=()=>{cancelAnimationFrame(S.raf);S=fresh();$('#sc').textContent=100;go(0)}}}}
-];
-function go(n){cancelAnimationFrame(S.raf);S.i=n;const s=T[n];$('#tt').textContent=s.t;$('#in').innerHTML=s.ins;$('#wt').innerHTML=s.why||'You have now followed the full forensic workflow, from isolating DNA to matching it.';$('#sub').textContent='Step '+(n+1)+' of '+T.length;$('#pb').style.width=(n/(T.length-1)*100)+'%';$('#st').innerHTML='';fb('');ok(false);$('#nx').style.display=n==T.length-1?'none':'';$('#wh').open=false;s.run($('#st'));window.scrollTo(0,0)}
-$('#nx').onclick=()=>go(S.i+1);go(0);
-</script></body></html>
+            $("#rt").onclick = () => {
+              S.deg += 90;
+              $("#gg").style.transform =
+                `translate(200px,118px) rotate(${S.deg}deg)`;
+            };
+            $("#pl").onclick = () => {
+              if (S.deg % 360 === 270) {
+                fb(
+                  "✔ Wells sit at the negative end. DNA will run through the full gel.",
+                  "ok",
+                );
+                ok(true);
+              } else
+                mis(
+                  8,
+                  "Wells are not at the black (−) end. The DNA would run out of the back of the gel!",
+                );
+            };
+          },
+        },
+        {
+          t: "Add the TBE buffer",
+          ins: "Hold the pour button to add 1X TBE buffer. Stop when the gel is submerged with <b>2–3 mm</b> of buffer above it (green zone).",
+          why: "Buffer carries the current and keeps pH stable. Too little and the gel dries and overheats; too much and current bypasses the gel through the excess liquid, so bands run slower and smear.",
+          run(g) {
+            g.innerHTML =
+              '<svg id="sv" viewBox="0 0 400 190" width="520"></svg><div class="row"><button id="po" class="pri">🫗 Hold to pour</button><button id="rm">Remove a little (0.5 mm)</button><button id="ck">Check level</button></div>';
+            let iv;
+            const dr = () => {
+              const y = Math.max(30, 130 - S.lv * 8);
+              $("#sv").innerHTML =
+                `<rect x="10" y="20" width="380" height="165" rx="10" fill="none" stroke="#778" stroke-width="3"/><rect x="12" y="${y}" width="376" height="${184 - y}" fill="#8ec9ee" opacity=".8"/><rect x="60" y="130" width="280" height="40" fill="#d9c9a3" stroke="#8a7a55"/><rect x="20" y="106" width="360" height="8" fill="rgba(30,160,80,.3)" stroke="#1e8e4e" stroke-dasharray="4"/><text x="24" y="102" font-size="12" fill="#1e8e4e">target: 2–3 mm above gel</text><text x="200" y="154" font-size="12" text-anchor="middle" fill="#5a4c2c">agarose gel</text><text x="380" y="48" font-size="13" text-anchor="end" fill="#123">buffer ${S.lv >= 0 ? "+" : "−"}${Math.abs(S.lv).toFixed(1)} mm vs gel top</text>`;
+            };
+            dr();
+            const stp = () => clearInterval(iv);
+            const po = $("#po");
+            po.onpointerdown = () => {
+              stp();
+              iv = setInterval(() => {
+                S.lv = Math.min(10, S.lv + 0.15);
+                dr();
+              }, 100);
+            };
+            po.onpointerup = po.onpointerleave = stp;
+            $("#rm").onclick = () => {
+              S.lv -= 0.5;
+              dr();
+            };
+            $("#ck").onclick = () => {
+              if (S.lv < 0) mis(3, "Gel is not submerged. Keep pouring.");
+              else if (S.lv < 2)
+                mis(
+                  0,
+                  "Gel is covered but you need 2–3 mm above it. Keep pouring.",
+                );
+              else if (S.lv > 3)
+                mis(
+                  3,
+                  "Too much buffer: current will bypass the gel. Remove some.",
+                );
+              else {
+                fb("✔ Perfect buffer level.", "ok");
+                ok(true);
+              }
+            };
+          },
+        },
+        {
+          t: "Load the wells (the precision round)",
+          ins: "Click a tube to draw up <b>10 µl</b> on a fresh tip. Move your pointer to <b>aim at the well</b>, lower the tip <b>just below the top of the well</b> (below the buffer surface, but not poking through the bottom), then <b>press and hold</b> to dispense.",
+          why: "The loading dye is denser than the buffer, so the sample sinks into the well. Poking through the bottom leaks sample under the gel; dispensing above the well lets it float away. A new tip each time prevents cross-contamination between samples, which would ruin a forensic result.",
+          run(g) {
+            g.innerHTML =
+              '<div class="hint" id="ord"></div><canvas id="cv" width="640" height="360"></canvas><div class="row" id="tb"></div><div class="mu" id="rd"></div>';
+            const cv = $("#cv"),
+              c = cv.getContext("2d"),
+              SF = 110,
+              GT = 190,
+              WB = 275,
+              GB = 315,
+              CX = [120, 250, 380, 510];
+            let m = { x: 320, y: 60 },
+              down = 0,
+              err = 0,
+              fill = [0, 0, 0, 0];
+            const upd = () => {
+              $("#ord").innerHTML =
+                S.nx < 4
+                  ? `Next: <b>Well #${S.nx + 1} – ${names[S.nx]}</b> &nbsp;·&nbsp; tips used: ${S.tips || 0}`
+                  : "All four wells loaded ✔";
+              if (S.nx > 3) {
+                fb(
+                  "✔ All samples loaded with clean tips and no spills. Great pipetting!",
+                  "ok",
+                );
+                ok(true);
+              }
+            };
+            names.forEach((n, i) => {
+              const b = E("button", "", "🧪 " + (i + 1) + ". " + n);
+              b.onclick = () => {
+                if (S.nx > 3 || (S.tip && S.tip.v > 0)) return;
+                if (i !== S.nx)
+                  return mis(
+                    3,
+                    "Wrong order: load Well #" +
+                      (S.nx + 1) +
+                      " (" +
+                      names[S.nx] +
+                      ") next.",
+                  );
+                S.tip = { v: 10, i };
+                S.tips = (S.tips || 0) + 1;
+                fb(
+                  "New tip, 10 µl of " +
+                    n +
+                    " drawn up. Aim at well #" +
+                    (i + 1) +
+                    ", lower the tip, hold to dispense.",
+                );
+              };
+              $("#tb").append(b);
+            });
+            const P = (e) => {
+              const r = cv.getBoundingClientRect();
+              m.x = ((e.clientX - r.left) * 640) / r.width;
+              m.y = ((e.clientY - r.top) * 360) / r.height;
+            };
+            cv.onpointermove = P;
+            cv.onpointerdown = (e) => {
+              P(e);
+              down = 1;
+              cv.setPointerCapture(e.pointerId);
+              if (!S.tip || S.tip.v <= 0)
+                fb("Pick up a sample first: click a tube below.");
+            };
+            cv.onpointerup = cv.onpointercancel = () => {
+              down = 0;
+              err = 0;
+            };
+            const zone = () =>
+              m.y < SF
+                ? "air"
+                : m.y < GT + 6
+                  ? "above"
+                  : m.y > WB + 2
+                    ? "through"
+                    : m.y > WB - 12
+                      ? "deep"
+                      : "good";
+            const fail = (msg) => {
+              const i = S.tip.i;
+              fill[i] = 0;
+              S.tip = null;
+              err = 1;
+              mis(8, msg + " Sample lost: draw a fresh sample on a new tip.");
+            };
+            function draw() {
+              c.fillStyle = "#f0f5f9";
+              c.fillRect(0, 0, 640, 360);
+              c.fillStyle = "#bfe0f2";
+              c.fillRect(0, SF, 640, GT - SF);
+              c.fillStyle = "#d9c9a3";
+              c.fillRect(0, GT, 640, GB - GT);
+              c.font = "13px system-ui,sans-serif";
+              c.textAlign = "center";
+              CX.forEach((x, i) => {
+                c.fillStyle = "#bfe0f2";
+                c.fillRect(x - 32, GT, 64, WB - GT);
+                if (fill[i] > 0) {
+                  const h = (WB - GT - 6) * 0.8 * Math.min(1, fill[i] / 10);
+                  c.fillStyle = "#2e3fd0";
+                  c.fillRect(x - 30, WB - 3 - h, 60, h);
+                }
+                c.fillStyle = "#12303f";
+                c.fillText(
+                  "Well #" + (i + 1) + (S.w[i] ? " ✔" : ""),
+                  x,
+                  GT - 8,
+                );
+              });
+              c.fillStyle = "#4a90b8";
+              c.fillRect(0, SF, 640, 2);
+              c.textAlign = "left";
+              c.fillStyle = "#12303f";
+              c.fillText("buffer surface", 6, SF - 6);
+              c.fillText("agarose gel", 6, GB - 6);
+              c.fillStyle = "#eaeaf2";
+              c.strokeStyle = "#555";
+              c.beginPath();
+              c.moveTo(m.x - 8, m.y - 110);
+              c.lineTo(m.x + 8, m.y - 110);
+              c.lineTo(m.x + 1.5, m.y);
+              c.lineTo(m.x - 1.5, m.y);
+              c.closePath();
+              c.fill();
+              c.stroke();
+              if (S.tip && S.tip.v > 0) {
+                c.fillStyle = "#2e3fd0";
+                const h = S.tip.v * 5;
+                c.fillRect(m.x - 1.5, m.y - h, 3, h);
+              }
+              const z = zone(),
+                w = CX.findIndex((x) => Math.abs(m.x - x) < 28);
+              $("#rd").textContent =
+                "Tip: " +
+                {
+                  air: "in the air above the buffer",
+                  above: "in the buffer, above the well (too high)",
+                  good: "inside the well, just below the top ✔",
+                  deep: "deep in the well, ease up!",
+                  through: "poking through the bottom!",
+                }[z] +
+                (w >= 0 ? " · over well #" + (w + 1) : " · not over a well");
+            }
+            (function tick() {
+              if (S.i !== 3) return;
+              if (down && S.tip && S.tip.v > 0 && !err) {
+                const w = CX.findIndex((x) => Math.abs(m.x - x) < 28),
+                  z = zone();
+                if (w < 0)
+                  fail(
+                    "You dispensed outside a well; the sample floated away.",
+                  );
+                else if (z === "through")
+                  fail(
+                    "You poked through the bottom of the well; the sample leaked under the gel.",
+                  );
+                else if (z === "air" || z === "above")
+                  fail(
+                    "You dispensed above the well; the sample dispersed into the buffer.",
+                  );
+                else if (w !== S.tip.i)
+                  fail(
+                    "Wrong well! " +
+                      names[S.tip.i] +
+                      " goes in well #" +
+                      (S.tip.i + 1) +
+                      ".",
+                  );
+                else {
+                  S.tip.v -= 0.13;
+                  fill[w] = 10 - Math.max(0, S.tip.v);
+                  if (S.tip.v <= 0) {
+                    S.tip = null;
+                    S.w[w] = 1;
+                    S.nx++;
+                    fill[w] = 10;
+                    fb(
+                      "✔ " +
+                        names[w] +
+                        " loaded in well #" +
+                        (w + 1) +
+                        ". Tip ejected.",
+                      "ok",
+                    );
+                    upd();
+                  }
+                }
+              }
+              draw();
+              S.raf = requestAnimationFrame(tick);
+            })();
+            upd();
+          },
+        },
+        {
+          t: "Connect power & switch on",
+          ins: "Work through the safety sequence in order.",
+          why: "Water + mains electricity is dangerous, so you always check for spills, keep the supply unplugged while wiring, and get an instructor check. Bubbles at the electrodes (electrolysis of water) prove that current is flowing.",
+          run(g) {
+            g.innerHTML = '<div id="tl"></div>';
+            const N = [
+              "Check for spills and wipe them up",
+              "Gently place the lid on the chamber",
+              "Confirm the power supply is UNPLUGGED and the cord ends are dry",
+              "Connect the cords: red → red, black → black",
+              "Instructor inspects your setup",
+              "Set voltage, plug in, switch on",
+            ];
+            let k = 0,
+              sel = null,
+              cn = {};
+            const R = () => {
+              const tl = $("#tl");
+              tl.innerHTML = "";
+              N.forEach((n, j) => {
+                const d = E(
+                  "div",
+                  "task" + (j < k ? " done" : j == k ? " cur" : ""),
+                  (j < k ? "✔ " : j + 1 + ". ") + n,
+                );
+                tl.append(d);
+                if (j !== k) return;
+                const r = E("div", "row");
+                d.append(r);
+                if (j == 3) {
+                  ["Red", "Black"].forEach((x) => {
+                    const b = E(
+                      "button",
+                      sel === x ? "on" : "",
+                      x === "Red" ? "🔴 Red plug" : "⚫ Black plug",
+                    );
+                    b.onclick = () => {
+                      sel = x;
+                      R();
+                    };
+                    r.append(b);
+                  });
+                  r.append(" → ");
+                  ["Red", "Black"].forEach((x) => {
+                    const b = E(
+                      "button",
+                      "",
+                      (cn[x] ? "✔ " : "") + x + " terminal",
+                    );
+                    b.disabled = !!cn[x];
+                    b.onclick = () => {
+                      if (!sel) return fb("Pick a plug first.");
+                      if (sel !== x)
+                        return mis(
+                          10,
+                          "Plug colour must match the terminal colour (reversed polarity runs DNA backwards).",
+                        );
+                      cn[x] = 1;
+                      sel = null;
+                      fb("✔ " + x + " connected.", "ok");
+                      if (cn.Red && cn.Black) k++;
+                      R();
+                    };
+                    r.append(b);
+                  });
+                } else if (j == 5) {
+                  r.innerHTML =
+                    '<label>Voltage <input id="vv" type="range" min="50" max="150" step="10" value="100"> <b id="vl">100</b> V</label>';
+                  const b = E("button", "pri", "⚡ Plug in & switch on");
+                  r.append(b);
+                  $("#vv").oninput = (e) =>
+                    ($("#vl").textContent = e.target.value);
+                  b.onclick = () => {
+                    S.v = +$("#vv").value;
+                    if (S.v > 120)
+                      mis(
+                        5,
+                        "High voltage heats the buffer and can warp the gel.",
+                      );
+                    k++;
+                    R();
+                    tl.append(
+                      E(
+                        "div",
+                        "panel",
+                        "Current flowing: <span>" +
+                          '<i class="bub"></i>'.repeat(7) +
+                          "</span> bubbles on both electrodes ✔",
+                      ),
+                    );
+                    fb(
+                      "✔ Power is on at " +
+                        S.v +
+                        " V. Your instructor recommends ~100 V.",
+                      "ok",
+                    );
+                    ok(true);
+                  };
+                } else {
+                  const b = E(
+                    "button",
+                    "pri",
+                    j == 4 ? "Call instructor" : "Done",
+                  );
+                  b.onclick = () => {
+                    if (j == 4) fb("Instructor: “Looks good, go ahead.”", "ok");
+                    k++;
+                    R();
+                  };
+                  r.append(b);
+                }
+              });
+            };
+            R();
+          },
+        },
+        {
+          t: "Run the gel",
+          ins: "Fast-forward lab time and <b>turn the power off when the dye front reaches the dashed line</b>. The DNA is invisible, so the loading dye is your clock.",
+          why: "Smaller fragments weave through the agarose pores faster, so they travel farther. Stopping too early gives poor separation; stopping too late runs the smallest fragments off the gel. Turn on the teaching view to watch the invisible DNA separate.",
+          run(g) {
+            g.innerHTML =
+              '<canvas id="cv" width="560" height="500"></canvas><div class="row"><label>Speed <select id="sp"><option value="3">Normal</option><option value="8">Fast</option><option value="20">Very fast</option></select></label><label><input type="checkbox" id="gh"> 👁 Teaching view: show invisible DNA</label><button id="so" class="pri">⏻ Turn power off</button></div><div class="mu" id="ck"></div>';
+            const cv = $("#cv"),
+              rate = (1.4 * S.v) / 100;
+            let last = performance.now();
+            S.t = 0;
+            S.p = 0;
+            S.off = 0;
+            const dg = () => {
+              drawGel(cv, {
+                dye: S.p,
+                end: 1,
+                f: S.p / 58,
+                ba: $("#gh").checked ? 0.4 : 0,
+              });
+              $("#ck").textContent =
+                "Run time " +
+                Math.floor(S.t) +
+                " min · " +
+                S.v +
+                " V · dye at " +
+                S.p.toFixed(0) +
+                " mm" +
+                (S.t >= 2 ? " · ✔ dye has left the wells" : "");
+            };
+            function stop(a) {
+              if (S.off) return;
+              if (!a && S.p < 56)
+                return fb(
+                  "Not yet: the dye needs to reach the dashed line or the fragments will not separate well.",
+                  "bad",
+                );
+              S.off = 1;
+              if (a) {
+                mis(
+                  10,
+                  "You let the dye run off the gel; small fragments can be lost. Instructor provides a replacement run.",
+                );
+                S.p = 62;
+              }
+              S.scale = S.p / 58;
+              dg();
+              if (!a)
+                fb(
+                  "✔ Power off at the right moment. Unplug the supply, wait 1 min, then remove the gel (careful: buffer may be hot).",
+                  "ok",
+                );
+              ok(true);
+            }
+            $("#so").onclick = () => stop(0);
+            $("#gh").onchange = dg;
+            (function fr(n) {
+              if (S.i !== 5) return;
+              const dt = Math.min(0.1, (n - last) / 1000);
+              last = n;
+              if (!S.off) {
+                S.t += dt * $("#sp").value;
+                S.p = S.t * rate;
+                if (S.p >= 68) {
+                  S.p = 68;
+                  stop(1);
+                }
+              }
+              dg();
+              if (!S.off) S.raf = requestAnimationFrame(fr);
+            })(last);
+          },
+        },
+        {
+          t: "Stain & destain",
+          ins: "Make working-strength stain, stain the gel, then destain until the bands stand out.",
+          why: "The stain binds to DNA but also soaks the whole gel. Destaining washes the unbound stain out of the agarose while the stain stays attached to the DNA, revealing dark blue bands on a light background.",
+          run(g) {
+            g.innerHTML =
+              '<canvas id="cv" width="560" height="500"></canvas><div class="panel" id="ph"></div>';
+            const cv = $("#cv");
+            let ph = 0;
+            const dg = () => {
+              const sd = Math.min(1, S.stain / 25);
+              drawGel(cv, {
+                f: S.scale,
+                ba: ph < 2 ? 0 : 0.15 + 0.85 * sd,
+                st: ph < 2 ? 0 : sd * 0.5 * (1 - S.dest / 3),
+              });
+            };
+            const show = () => {
+              const p = $("#ph");
+              dg();
+              if (ph == 0) {
+                p.innerHTML =
+                  '<b>Make 1X stain</b> from 20X concentrate: <input id="a" type="number" value="0"> ml concentrate + <input id="b" type="number" value="0"> ml water <button id="g" class="pri">Mix</button>';
+                $("#g").onclick = () => {
+                  const a = +$("#a").value,
+                    b = +$("#b").value;
+                  if (a == 5 && b == 95) {
+                    fb(
+                      "✔ 5 ml + 95 ml = 100 ml of 1X stain (20X ÷ 20 = 1X).",
+                      "ok",
+                    );
+                    ph = 1;
+                    show();
+                  } else
+                    mis(
+                      4,
+                      a +
+                        " ml + " +
+                        b +
+                        " ml gives " +
+                        (a + b ? ((20 * a) / (a + b)).toFixed(2) : 0) +
+                        "X stain, not 1X.",
+                    );
+                };
+              } else if (ph == 1) {
+                p.innerHTML =
+                  '<b>Transfer</b> <button id="g" class="pri">Gently slide the gel off the casting tray into the stain</button>';
+                $("#g").onclick = () => {
+                  ph = 2;
+                  fb("Gel is in the stain. It is fragile, so no jostling!");
+                  show();
+                };
+              } else if (ph == 2) {
+                p.innerHTML = `<b>Staining:</b> ${S.stain} min (need 25–30) <progress max="25" value="${Math.min(25, S.stain)}"></progress> <button id="g">⏩ +5 min</button> <button id="h" class="pri" ${S.stain < 25 ? "disabled" : ""}>Pour off stain</button>`;
+                $("#g").onclick = () => {
+                  S.stain += 5;
+                  show();
+                };
+                $("#h").onclick = () => {
+                  ph = 3;
+                  fb(
+                    "Stain poured off while holding the gel flat. Now add tap water.",
+                  );
+                  show();
+                };
+              } else {
+                p.innerHTML = `<b>Destaining:</b> water changes ${S.dest}/3 <button id="g" ${S.dest > 2 ? "disabled" : ""}>💧 Change the water</button>`;
+                $("#g").onclick = () => {
+                  S.dest++;
+                  if (S.dest > 2) {
+                    fb(
+                      "✔ Light blue background, dark blue bands. Ready to measure.",
+                      "ok",
+                    );
+                    ok(true);
+                  }
+                  show();
+                };
+              }
+            };
+            show();
+          },
+        },
+        {
+          t: "Measure the fragments",
+          ins: "Hover to read the ruler (mm from the <b>bottom of the well</b>). <b>Click the centre of each band</b>, starting with the largest fragment (closest to the well) in every lane.",
+          why: "Fragment distance is inversely related to the logarithm of fragment size, so equal distances between two lanes mean equal fragment sizes. Repeated STR numbers differ between individuals, so the pattern of restriction fragments is a personal “fingerprint”.",
+          run(g) {
+            g.innerHTML =
+              '<canvas id="cv" width="560" height="500"></canvas><div class="row"><button id="af">Auto-fill all measurements</button></div><div id="tb"></div>';
+            const cv = $("#cv");
+            let h = null;
+            const dg = () =>
+              drawGel(cv, { f: S.scale, ba: 1, st: 0.1, ruler: 1, h });
+            const tb = () => {
+              $("#tb").innerHTML =
+                "<table><tr><th>Lane</th><th>Fragment distances (mm)</th></tr>" +
+                L.map(
+                  (l, i) =>
+                    `<tr><td>#${i + 1} ${l[0]}</td><td>${S.meas[i].join(", ") || "–"} <span class="mu">(${S.meas[i].length}/${l[1].length})</span></td></tr>`,
+                ).join("") +
+                "</table>";
+              if (L.every((l, i) => S.meas[i].length == l[1].length)) {
+                fb("✔ All fragments measured.", "ok");
+                ok(true);
+              }
+            };
+            const P = (e) => {
+              const r = cv.getBoundingClientRect();
+              return {
+                x: ((e.clientX - r.left) * 560) / r.width,
+                y: ((e.clientY - r.top) * 500) / r.height,
+              };
+            };
+            cv.onpointermove = (e) => {
+              const p = P(e);
+              h = { y: p.y, mm: (p.y - Y0) / MM };
+              dg();
+            };
+            cv.onclick = (e) => {
+              const p = P(e),
+                lane = LX.findIndex((x) => Math.abs(p.x - x) < 45);
+              if (lane < 0) return;
+              const mm = (p.y - Y0) / MM,
+                b = L[lane][1].map((d) => d * S.scale),
+                n = S.meas[lane].length;
+              if (n >= b.length)
+                return fb("Lane #" + (lane + 1) + " is complete.");
+              if (Math.abs(mm - b[n]) <= 1.5) {
+                S.meas[lane].push(Math.round(b[n]));
+                fb(
+                  "Recorded " +
+                    Math.round(b[n]) +
+                    " mm in lane #" +
+                    (lane + 1) +
+                    ".",
+                  "ok",
+                );
+                tb();
+              } else if (b.some((v, j) => j > n && Math.abs(mm - v) <= 1.5))
+                mis(
+                  2,
+                  "Measure the largest fragment (closest to the well) first.",
+                );
+              else fb("No band there. Click the centre of a dark band.", "bad");
+            };
+            $("#af").onclick = () => {
+              S.meas = L.map((l) => l[1].map((d) => Math.round(d * S.scale)));
+              tb();
+            };
+            dg();
+            tb();
+          },
+        },
+        {
+          t: "Analyse the evidence",
+          ins: "Compare each crime-scene band with the victim and both suspects (±1 mm counts as a match), then name the person who left the DNA.",
+          why: "Crime-scene DNA is often a mixture. Remove the bands explained by the victim, and every remaining band must be explained by the suspect. One shared band is not enough; every band has to match. This is why forensic labs use many STR regions.",
+          run(g) {
+            const cs = S.meas[0],
+              has = (i, v) => S.meas[i].some((x) => Math.abs(x - v) <= 1);
+            g.innerHTML =
+              "<table><tr><th>Crime-scene band</th><th>Victim</th><th>Suspect #1</th><th>Suspect #2</th></tr>" +
+              cs
+                .map(
+                  (v) =>
+                    `<tr><td>${v} mm</td>${[1, 2, 3].map((i) => `<td>${has(i, v) ? "✔" : "–"}</td>`).join("")}</tr>`,
+                )
+                .join("") +
+              '</table><p><b>Whose DNA is at the crime scene besides the victim’s?</b></p><div class="row" id="ans"></div>';
+            ["Suspect #1", "Suspect #2", "Inconclusive"].forEach((n, i) => {
+              const b = E("button", "", n);
+              b.onclick = () => {
+                if (i == 1) {
+                  fb(
+                    "✔ Every band not explained by the victim (18, 31, 36) matches Suspect #2. Suspect #1 shares only the 22 mm band, which the victim also has, and lacks the others.",
+                    "ok",
+                  );
+                  ok(true);
+                } else
+                  mis(
+                    5,
+                    i == 0
+                      ? "Suspect #1 matches only the band shared with the victim; their 15 and 46 mm bands are absent from the scene."
+                      : "The remaining bands match one suspect completely.",
+                  );
+              };
+              $("#ans").append(b);
+            });
+          },
+        },
+        {
+          t: "Knowledge check & lab report",
+          ins: "Answer three quick questions to finish your report.",
+          why: "",
+          run(g) {
+            const Q = [
+              [
+                "Why do DNA fragments move toward the red (+) electrode?",
+                "DNA has a net negative charge",
+                ["DNA is magnetic", "The buffer is acidic"],
+              ],
+              [
+                "Which fragments travel the farthest?",
+                "The smallest ones",
+                ["The largest ones", "Those with the most adenine"],
+              ],
+              [
+                "What makes STR patterns differ between people?",
+                "The number of times each short sequence repeats",
+                [
+                  "Different bases in each STR",
+                  "Different restriction enzymes in each person",
+                ],
+              ],
+            ];
+            g.innerHTML = '<div id="qs"></div><div id="rep"></div>';
+            let done = 0;
+            Q.forEach(([q, a, w]) => {
+              const d = E("div", "panel", "<b>" + q + "</b>");
+              const r = E("div", "row");
+              [a, ...w]
+                .sort(() => Math.random() - 0.5)
+                .forEach((o) => {
+                  const b = E("button", "", o);
+                  b.onclick = () => {
+                    if (o === a) {
+                      b.classList.add("on");
+                      b.textContent = "✔ " + o;
+                      r.querySelectorAll("button").forEach(
+                        (x) => (x.disabled = true),
+                      );
+                      if (++done == 3) fin();
+                    } else {
+                      b.disabled = true;
+                      mis(3, "Quiz: “" + q + "” answered incorrectly.");
+                    }
+                  };
+                  r.append(b);
+                });
+              d.append(r);
+              $("#qs").append(d);
+            });
+            function fin() {
+              const s = S.score,
+                gr =
+                  s >= 90
+                    ? "Lead forensic analyst 🏆"
+                    : s >= 75
+                      ? "Senior lab technician 🔬"
+                      : s >= 55
+                        ? "Lab technician 🧪"
+                        : "Trainee (rerun the lab to improve!)";
+              $("#rep").innerHTML =
+                `<div class="panel"><h3>Lab report</h3><p><b>Suspect #2’s DNA matches the crime scene.</b></p><p>Final precision score: <b>${s}/100</b> → ${gr}</p>${S.log.length ? "<p>Mistakes to learn from:</p><ul>" + S.log.map((x) => "<li>" + x + "</li>").join("") + "</ul>" : "<p>Flawless run. No mistakes!</p>"}<button id="rs" class="pri">↻ Run the lab again</button></div>`;
+              $("#rs").onclick = () => {
+                cancelAnimationFrame(S.raf);
+                S = fresh();
+                $("#sc").textContent = 100;
+                go(0);
+              };
+            }
+          },
+        },
+      ];
+      function go(n) {
+        cancelAnimationFrame(S.raf);
+        S.i = n;
+        const s = T[n];
+        $("#tt").textContent = s.t;
+        $("#in").innerHTML = s.ins;
+        $("#wt").innerHTML =
+          s.why ||
+          "You have now followed the full forensic workflow, from isolating DNA to matching it.";
+        $("#sub").textContent = "Step " + (n + 1) + " of " + T.length;
+        $("#pb").style.width = (n / (T.length - 1)) * 100 + "%";
+        $("#st").innerHTML = "";
+        fb("");
+        ok(false);
+        $("#nx").style.display = n == T.length - 1 ? "none" : "";
+        $("#wh").open = false;
+        s.run($("#st"));
+        window.scrollTo(0, 0);
+      }
+      $("#nx").onclick = () => go(S.i + 1);
+      go(0);
+    </script>
+  </body>
+</html>
